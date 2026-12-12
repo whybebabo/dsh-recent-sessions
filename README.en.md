@@ -56,7 +56,7 @@ Everything goes through **documented extension points** — no DOM hacks, no mon
 | Finished while away | `ctx.uiSession.sessionStatus` subscription (`running` true→false, with `uiSession.current` telling whether you were looking at it) |
 | Prompt previews | `ctx.sessions.refreshProjections(id)` → the `turnOutline` projection |
 | Content search | `ctx.sessions.search(query, signal)` (results respect the current view filters) |
-| Reveal folder | `ctx.remote.session.canOpenWorkspacePath()` / `openWorkspacePath({ path, action: "reveal" })` |
+| Reveal folder | `ctx.remote.desktopFiles.canOpen()` / `open({ path, action: "reveal" })` on 0.3.0+, falling back to `ctx.remote.session.canOpenWorkspacePath()` / `openWorkspacePath(...)` on older hosts |
 
 ## Privacy and footprint
 
@@ -67,10 +67,12 @@ Everything goes through **documented extension points** — no DOM hacks, no mon
 
 ## Compatibility
 
-- DSH `>= 0.2.0-rc.2`, declared in `engines.dsh`.
+- DSH `>= 0.2.0-rc.2`, declared in `engines.dsh`; **verified against 0.3.0-rc.1**.
+- **0.3.0 adaptation.** The `session/openWorkspacePath` endpoints moved to `remote.desktopFiles` (`canOpen` / `open`), so the plugin prefers the new endpoints and still works on older hosts — these sub-services are read through `ctx.get`, which bypasses Cordis's inject guard. `sessions.search` results are unwrapped from their `RemoteResult` (`{ ok, value }`) envelope, so content search works on both generations. `uiSession.sessionStatus` became a separate sub-service in 0.3.0 that can arrive after the plugin; the "finished while away" subscription attaches once it is ready (on 0.2.x the status table is still read as a plain property).
+- React 18 and 19 are both supported (`peerDependencies.react` is `>=18.2.0 <20`): the plugin only uses `createElement`, function components with hooks, and one error-boundary class component.
 - No `@deepseek-ai/dsh-*` peer requirements are declared **on purpose**: a mismatched DSH peer range blocks activation, so the requirement stays advisory instead of becoming a hard gate.
 - Node `^22.19.0 || >=24.0.0` for the host half.
-- The panel requires all three root hooks (`useSessions` / `useSessionStatus` / `useWorkspaces`); if any is missing it shows a clear error instead of a half-broken render.
+- The panel requires all three root hooks (`useSessions` / `useSessionStatus` / `useWorkspaces`, provided by `dsh-client-ui-session`, `dsh-client-ui-session-status`, and `dsh-client-ui-workspace`); if any is missing it shows a clear error instead of a half-broken render.
 
 ## Known limitations
 

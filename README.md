@@ -56,7 +56,7 @@ dsh plugin --profile <你的 profile> add /path/to/dsh_recent_locate
 | 跑完未看 | `ctx.uiSession.sessionStatus` 订阅（`running` 的 true→false + `uiSession.current` 判定你是不是正在看它） |
 | 提问预览 | `ctx.sessions.refreshProjections(id)` → `turnOutline` 投影 |
 | 内容检索 | `ctx.sessions.search(query, signal)`（命中结果套用当前视图过滤） |
-| 显示目录 | `ctx.remote.session.canOpenWorkspacePath()` / `openWorkspacePath({ path, action: "reveal" })` |
+| 显示目录 | `ctx.remote.desktopFiles.canOpen()` / `open({ path, action: "reveal" })`（0.3.0+）；旧宿主回退到 `ctx.remote.session.canOpenWorkspacePath()` / `openWorkspacePath(...)` |
 
 ## 隐私与体积
 
@@ -67,10 +67,12 @@ dsh plugin --profile <你的 profile> add /path/to/dsh_recent_locate
 
 ## 兼容性
 
-- DSH `>= 0.2.0-rc.2`（写在 `engines.dsh` 里）。
+- DSH `>= 0.2.0-rc.2`（写在 `engines.dsh` 里），**已在 0.3.0-rc.1 上验证**。
+- **0.3.0 适配**：`session/openWorkspacePath` 这组端点被挪到了 `remote.desktopFiles`（`canOpen` / `open`），插件会优先走新端点、旧宿主仍可用（这些子服务一律用 `ctx.get` 读取，绕开 Cordis 的 inject 守卫）；`sessions.search` 的返回值统一解包 `RemoteResult`（`{ ok, value }`），内容检索因此在新旧宿主上都能出结果；`uiSession.sessionStatus` 在 0.3.0 里是独立子服务、可能晚于插件到位，插件会等它就绪后再挂「跑完未看」的订阅（0.2.x 上仍直接读属性）。
+- **React 18 / 19 都支持**（`peerDependencies.react` 为 `>=18.2.0 <20`）：插件只用 `createElement`、函数组件 + Hooks 和一个错误边界类组件。
 - **刻意不声明 `@deepseek-ai/dsh-*` peer 依赖**：peer 范围不匹配会直接阻止插件激活，所以这里只保留"建议"而非硬门槛。
 - 宿主半要求 Node `^22.19.0 || >=24.0.0`。
-- 面板依赖 `useSessions` / `useSessionStatus` / `useWorkspaces` 三个 root hooks；缺任意一个时会显示一条明确的错误提示，而不是半残渲染。
+- 面板依赖 `useSessions` / `useSessionStatus` / `useWorkspaces` 三个 root hooks（分别由 `dsh-client-ui-session`、`dsh-client-ui-session-status`、`dsh-client-ui-workspace` 提供）；缺任意一个时会显示一条明确的错误提示，而不是半残渲染。
 
 ## 已知限制
 

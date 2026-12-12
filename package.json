@@ -1,6 +1,6 @@
 {
   "name": "@whybebabo/dsh-recent-sessions",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Recent sessions across every workspace in one panel — plus a place to jot a thought now and have it come back when you reopen that conversation.",
   "type": "module",
   "main": "lib/index.js",
@@ -44,10 +44,13 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-session-status",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-slots"
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-workspace"
       ],
       "platform": "web"
     }
@@ -58,7 +61,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.0 <5",
-    "react": ">=18.2.0 <19"
+    "react": ">=18.2.0 <20"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {

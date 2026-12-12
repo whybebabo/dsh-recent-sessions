@@ -753,3 +753,196 @@ test("a thought counts as inserted when the host returns void", () => {
   assert.equal(api.storeLoad().thoughts[0].status, "delivered");
   assert.equal(typeof api.storeLoad().dockMuted.s1, "number");
 });
+
+test("unwrapRemote accepts RemoteResult wrappers and plain payloads", () => {
+  const payload = { items: [{ sessionId: "s1" }], hasMore: true };
+  // 0.2.x / 0.3.0 宿主：sessions.search 返回 { ok, value }
+  assert.equal(api.unwrapRemote({ ok: true, value: payload }), payload);
+  assert.equal(api.unwrapRemote({ ok: false, error: { code: "remote/internal" } }), null);
+  // 直接回 payload 的假实现：原样透传
+  assert.deepEqual(api.unwrapRemote({ items: [] }), { items: [] });
+  assert.equal(api.unwrapRemote(null), null);
+});
+
+test("settleRemote rejects failed RemoteResults so the caller can fall back", async () => {
+  assert.deepEqual(await api.settleRemote(Promise.resolve({ ok: true, value: 7 })), 7);
+  await assert.rejects(() => api.settleRemote(Promise.resolve({ ok: false, error: { code: "nope" } })));
+  assert.deepEqual(await api.settleRemote(Promise.resolve({ plain: true })), { plain: true });
+});
+
+test("reveal bridge targets desktopFiles on 0.3 and session endpoints on 0.2", async () => {
+  // 0.3.0：remote.desktopFiles（canOpen / open）
+  const modernCalls = [];
+  const modern = api.createRevealBridge({
+    desktopFiles: {
+      canOpen: async () => ({ ok: true, value: true }),
+      open: async (request) => { modernCalls.push(request); return { ok: true, value: { opened: true } }; },
+    },
+  });
+  assert.equal(await modern.canOpen(), true);
+  await modern.reveal("/a/b");
+  assert.equal(modernCalls[0].path, "/a/b");
+  assert.equal(modernCalls[0].action, "reveal");
+
+  // 0.2.x：remote.session（canOpenWorkspacePath / openWorkspacePath）
+  const legacyCalls = [];
+  const legacy = api.createRevealBridge({
+    session: {
+      canOpenWorkspacePath: async () => ({ ok: true, value: true }),
+      openWorkspacePath: async (request) => { legacyCalls.push(request); return { ok: true, value: { opened: true } }; },
+    },
+  });
+  assert.equal(await legacy.canOpen(), true);
+  await legacy.reveal("/a/b");
+  assert.equal(legacyCalls[0].path, "/a/b");
+  assert.equal(legacyCalls[0].action, "reveal");
+
+  // 宿主没有这组能力：隐藏按钮（canOpen=false），reveal 明确失败
+  const none = api.createRevealBridge({});
+  assert.equal(await none.canOpen(), false);
+  await assert.rejects(() => none.reveal("/a/b"));
+
+  // 探测得到「不能打开」或失败结果：canOpen=false + reveal 回退复制路径
+  const failing = api.createRevealBridge({
+    desktopFiles: {
+      canOpen: async () => ({ ok: true, value: false }),
+      open: async () => ({ ok: false, error: { code: "desktop/unavailable" } }),
+    },
+  });
+  assert.equal(await failing.canOpen(), false);
+  await assert.rejects(() => failing.reveal("/a/b"));
+
+  // 探测抛错也不能让面板炸掉
+  const throwing = api.createRevealBridge({
+    desktopFiles: { canOpen: async () => { throw new Error("offline"); } },
+  });
+  assert.equal(await throwing.canOpen(), false);
+});
+
+test("resolveService reads nested services without tripping the inject guard", () => {
+  // 0.3.0：子服务以 ctx.get("remote.desktopFiles") 直接命中
+  const direct = {
+    get(name) {
+      if (name === "remote.desktopFiles") return { canOpen: async () => ({ ok: true, value: true }) };
+      return undefined;
+    },
+  };
+  assert.ok(api.resolveService(direct, "remote.desktopFiles"));
+
+  // 0.2.x：命名空间挂在 remote 对象上；若属性访问被 inject 守卫拦截，也不能把 apply 炸掉
+  const guardedRemote = {};
+  Object.defineProperty(guardedRemote, "desktopFiles", {
+    get() {
+      throw new Error('cannot get property "remote.desktopFiles" without inject');
+    },
+  });
+  const guarded = {
+    get(name) {
+      return name === "remote" ? guardedRemote : undefined;
+    },
+  };
+  assert.equal(api.resolveService(guarded, "remote.desktopFiles"), undefined);
+
+  // 什么都不提供：安静返回 undefined
+  assert.equal(api.resolveService({}, "remote.desktopFiles"), undefined);
+  assert.equal(api.resolveService(null, "remote.desktopFiles"), undefined);
+});
+
+test("reveal bridge accepts a resolver function (the ctx.get shape)", async () => {
+  const resolved = api.createRevealBridge((name) =>
+    name === "remote.desktopFiles"
+      ? { canOpen: async () => ({ ok: true, value: true }), open: async () => ({ ok: true, value: {} }) }
+      : undefined,
+  );
+  assert.equal(await resolved.canOpen(), true);
+  await resolved.reveal("/a/b");
+});
+
+test("apply must not read remote namespaces through property access", () => {
+  // 模拟 0.3.0 的 ctx：remote 的命名空间是子服务，直接属性访问会抛（Cordis inject 守卫）
+  const remote = {};
+  Object.defineProperty(remote, "desktopFiles", {
+    get() {
+      throw new Error('cannot get property "remote.desktopFiles" without inject');
+    },
+  });
+  const registered = [];
+  const scope = {
+    get(name) {
+      if (name === "remote") return remote;
+      if (name === "remote.desktopFiles") return { canOpen: async () => ({ ok: true, value: false }), open: async () => ({ ok: true, value: {} }) };
+      if (name === "sessions") return { refreshProjections: async () => {}, search: async () => ({ ok: true, value: { items: [] } }) };
+      if (name === "uiWorkspace") return { openSession() {} };
+      return null;
+    },
+    locale: { bind: () => (key) => key, register: () => () => {} },
+    slots: {
+      inject(name, factory) { return factory(); },
+      register(meta) { registered.push(meta.name); return () => {}; },
+    },
+    effect(fn) {
+      const disposer = fn();
+      return () => { if (typeof disposer === "function") disposer(); };
+    },
+    inject() {},
+  };
+
+  assert.doesNotThrow(() => bundle.apply(scope));
+  assert.deepEqual(registered.sort(), ["conversation.input.dock", "main", "sidebar.panellist"].sort());
+});
+
+test("completion watch accepts a status store resolved from the session-status sub-service", () => {
+  resetStorage();
+  api.finishedWhileAway.clear();
+  const status = makeStore(new Map([["s1", { running: true }]]));
+  const current = makeStore({ key: "s2" });
+  // 0.3.0：sessionStatus 是独立子服务，由第三个参数显式传入
+  const dispose = api.watchCompletions({ current }, undefined, status);
+  status.set(new Map([["s1", { running: false }]]));
+  assert.equal(api.finishedWhileAway.has("s1"), true);
+  dispose();
+  api.finishedWhileAway.clear();
+});
+
+test("apply waits for the session-status sub-service only when it is not ready yet", () => {
+  const injected = [];
+  const scope = {
+    get(name) {
+      if (name === "remote") return { desktopFiles: { canOpen: async () => ({ ok: true, value: false }), open: async () => ({ ok: true, value: {} }) } };
+      if (name === "sessions") return { refreshProjections: async () => {}, search: async () => ({ ok: true, value: { items: [] } }) };
+      if (name === "uiWorkspace") return { openSession() {} };
+      // uiSession / uiSession.sessionStatus 尚未就绪（0.3.0 冷启动的典型时序）
+      return null;
+    },
+    locale: { bind: () => (key) => key, register: () => () => {} },
+    slots: {
+      inject(name, factory) { return factory(); },
+      register() { return () => {}; },
+    },
+    effect(fn) {
+      const disposer = fn();
+      return () => { if (typeof disposer === "function") disposer(); };
+    },
+    inject(deps, callback) { injected.push({ deps, callback }); },
+  };
+
+  bundle.apply(scope);
+  assert.equal(injected.length, 1);
+  assert.equal(injected[0].deps.length, 1);
+  assert.equal(injected[0].deps[0], "uiSession.sessionStatus");
+
+  // 子服务就绪后补挂：这次能读到 status 表，不会抛错
+  const status = makeStore(new Map());
+  const ready = {
+    ...scope,
+    get(name) {
+      if (name === "uiSession.sessionStatus") return status;
+      if (name === "uiSession") return { sessionStatus: status, current: makeStore({ key: "s1" }) };
+      return scope.get(name);
+    },
+    inject() {},
+  };
+  const dispose = injected[0].callback(ready);
+  assert.equal(typeof dispose, "function");
+  dispose();
+});

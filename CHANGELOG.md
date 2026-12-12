@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5 — DeepSeek Harness 0.3.0-rc.1 compatibility
+
+对照 0.3.0-rc.1 的客户端契约逐项核对并修复。0.2.x 与 0.3.0 都在支持范围内。
+
+- **服务读取避开 Cordis 的 inject 守卫。** Cordis 4.2 的上下文代理对「未声明在 `inject` 里的服务成员」直接属性访问会抛 `cannot get property "remote.desktopFiles" without inject`，而 `remote.desktopFiles` / `remote.session` 都是这种子服务。这类读取统一改走 `ctx.get`（按设计不要求 inject），老宿主仍把命名空间挂在 `remote` 对象上时回退一次属性访问并吞掉守卫错误（`resolveService`）；`uiSession.current` 的读取也加了保护。
+- **「在文件管理器中显示目录」适配新端点。** 0.3.0 把 `session/canOpenWorkspacePath` 与 `session/openWorkspacePath` 从 `remote.session` 挪到了 `remote.desktopFiles`（`canOpen` / `open`，请求仍是 `{ path, action: "reveal" }`）。插件现在优先走 `desktopFiles`，旧宿主回退到 `session` 上的旧方法；两边都返回 `RemoteResult`，统一解包。宿主两样都没有时，`canOpen` 返回 false、`reveal` 明确失败 —— 面板隐藏「显示位置」按钮，保留「复制路径」。
+- **内容全文检索解开 `RemoteResult` 外壳。** 新旧宿主的 `sessions.search` 都返回 `{ ok, value }` / `{ ok:false, error }`，而插件此前直接读 `result.items`，于是命中结果被静默当成「没有命中」。现在先解包再读 `items` / `hasMore`，内容搜索真正生效（自 0.1.0 起就存在的潜在 bug，本次一并修掉）。
+- **「跑完未看」在新的子服务上重新挂载。** 0.3.0 把状态表拆成了独立 Cordis 子服务 `uiSession.sessionStatus`，它可能晚于本插件 apply。插件先按现状直接挂一次，取不到再 `ctx.inject(["uiSession.sessionStatus"], ...)` 等它就绪后补挂（0.2.x 上状态表仍是 `uiSession` 上的属性，直接挂即生效）；两代宿主上都只挂一条订阅。
+- **React 19 支持。** `peerDependencies.react` 从 `>=18.2.0 <19` 放宽到 `>=18.2.0 <20`：0.3.0 的 `ui-react` 行提供 React 19，而插件只用 `createElement`、函数组件 + Hooks 与一个错误边界类组件，18/19 都兼容。
+- **`dsh.client.inject` 补齐实际用到的包**：新增 `@deepseek-ai/dsh-client-ui-conversation`（`conversation.input.dock` 的归属）、`@deepseek-ai/dsh-client-ui-session-status`（`useSessionStatus` 与 `uiSession.sessionStatus`）、`@deepseek-ai/dsh-client-ui-workspace`（`useWorkspaces`）。这些是预取元数据、不改变激活顺序，但能让三个 root hook 在首帧前就位。
+- **CSS 令牌对齐 0.3.0 主题。** `--dsw-elevation-soft` 在 0.3.0 被 `--dsw-elevation-panel` 取代；分段控件选中态与展开后的「待问」卡片改用 `var(--dsw-elevation-panel, var(--dsw-elevation-soft))` 链式回退，两代主题下阴影都不丢。其余 `--dsw-*` 令牌（radius / border / label / state / focus-ring / scrollbar / frame-top-clearance）在 0.3.0 仍在，未改。
+- 核对过、**无需改动**的契约：`main` keyed slot 与 `sidebar.panellist` 的注册形状（`name` / `key` / `id` / `order` / `label` / `locale` / `inject`）、`ctx.slots.register` / `ctx.slots.inject`、`ctx.locale.bind` / `ctx.locale.register(ns, dicts)`、`ctx.remote`、`ctx.get("sessions")` 与 `refreshProjections`、`useWorkspaces` 的 `WorkspaceSnapshot`（`items[].path` / `sessionIds`、`pinnedSessionIds`、`archivedSessionIds`）、`SessionSummary` 列表行、`turnOutline` / `subagentCatalog` 投影、`manifestVersion: 1` 与 `dsh.bundle.patch`。
+- 测试补到 39 条：`RemoteResult` 解包、reveal 桥的两代端点选择与降级、子服务晚到时的补挂路径，以及 `apply` 在 `remote.desktopFiles` 的 getter 抛守卫错误时仍完成三处注册。
+
 ## 0.1.4 — 状态位回到原生规则，外加一批 review 修复
 
 - **会话状态显示规则改成和原生侧栏逐条一致。** 以前每行都画一个 10px 的点，于是「空闲」是灰点、「运行中」是绿点、「未读完成」是近黑（深色主题下近白）的 brand 色——三种状态各占一个颜色，和旁边原生会话行对不上。现在按原生 `sessionStatuses()` 的口径渲染状态位：
