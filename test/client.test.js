@@ -946,3 +946,79 @@ test("apply waits for the session-status sub-service only when it is not ready y
   assert.equal(typeof dispose, "function");
   dispose();
 });
+
+test("0.4 search consumes ranked batches, includes archives and reports incomplete results", async () => {
+  const { signal } = new AbortController();
+  const sessions = {
+    search() { assert.fail("legacy endpoint used"); },
+    async *searchStream(request, received) {
+      assert.equal(request.query, "needle");
+      assert.equal(request.archived, "include");
+      assert.equal(received, signal);
+      yield { type: "matches", items: [{ sessionId: "b" }] };
+      yield { type: "matches", items: [{ sessionId: "a" }] };
+      yield { type: "done", available: true, complete: false, hasMore: true };
+    },
+  };
+  const result = await api.searchContent(sessions, "needle", signal);
+  assert.deepEqual(Array.from(result.items, item => item.sessionId), ["b", "a"]);
+  assert.equal(result.hasMore, true);
+  assert.equal(result.complete, false);
+  assert.equal(result.available, true);
+});
+
+test("0.4 unavailable index, truncated stream and network failures remain distinguishable", async () => {
+  const { signal } = new AbortController();
+  const search = searchStream => api.searchContent({ searchStream }, "needle", signal);
+  const missing = await search(async function* () {
+    yield { type: "done", available: false, complete: true, hasMore: false };
+  });
+  assert.equal(missing.available, false);
+  const partial = await search(async function* () {
+    yield { type: "matches", items: [{ sessionId: "a" }] };
+  });
+  assert.equal(partial.items.length, 1);
+  assert.equal(partial.complete, false);
+  await assert.rejects(search(async function* () { throw new Error("offline"); }), /offline/);
+});
+
+test("superseded content searches close the iterator and never deliver stale matches", async () => {
+  const controller = new AbortController();
+  let runs = 0;
+  let closed = false;
+  const sessions = {
+    async *searchStream() {
+      runs++;
+      try {
+        yield { type: "matches", items: [{ sessionId: "stale" }] };
+        controller.abort();
+        yield { type: "done", hasMore: false, available: true, complete: true };
+      } finally { closed = true; }
+    },
+  };
+  await assert.rejects(api.searchContent(sessions, "old", controller.signal), { name: "AbortError" });
+  assert.equal(closed, true);
+  await assert.rejects(api.searchContent(sessions, "old", controller.signal), { name: "AbortError" });
+  assert.equal(runs, 1);
+});
+
+test("0.2 and 0.3 search still accept RemoteResult and plain payloads", async () => {
+  const { signal } = new AbortController();
+  const value = { items: [{ sessionId: "legacy" }], hasMore: true };
+  for (const response of [value, { ok: true, value }]) {
+    const result = await api.searchContent({ search(query, received) {
+      assert.equal(query, "text");
+      assert.equal(received, signal);
+      return response;
+    } }, "text", signal);
+    assert.equal(result.items[0].sessionId, "legacy");
+    assert.equal(result.hasMore, true);
+  }
+  await assert.rejects(api.searchContent({ search: () => ({ ok: false }) }, "text", signal));
+  assert.equal((await api.searchContent({}, "text", signal)).available, false);
+});
+
+test("Cordis 4.3 associated services resolve with colon names first", () => {
+  const service = {};
+  assert.equal(api.resolveService({ get: key => key === "remote:desktopFiles" ? service : undefined }, "remote.desktopFiles"), service);
+});

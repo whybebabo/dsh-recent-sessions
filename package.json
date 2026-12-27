@@ -1,6 +1,6 @@
 {
   "name": "@whybebabo/dsh-recent-sessions",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Recent sessions across every workspace in one panel — plus a place to jot a thought now and have it come back when you reopen that conversation.",
   "type": "module",
   "main": "lib/index.js",

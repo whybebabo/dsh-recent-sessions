@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — DeepSeek Harness 0.4.0-rc.1
+
+- 全文检索接入 `sessions.searchStream`，按顺序合并命中，包含归档会话，并提示索引状态。保留旧版搜索、请求取消和本地筛选。
+- 优先使用 Cordis 4.3 的冒号服务名，旧宿主继续读取点号服务。
+
 ## 0.1.5 — DeepSeek Harness 0.3.0-rc.1 compatibility
 
 对照 0.3.0-rc.1 的客户端契约逐项核对并修复。0.2.x 与 0.3.0 都在支持范围内。
