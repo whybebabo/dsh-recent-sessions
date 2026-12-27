@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **npm 账号正在恢复申诉中，暂时无法向 npm 发布新版本。** 请从 [GitHub Release v0.1.6](https://github.com/whybebabo/dsh-recent-sessions/releases/tag/v0.1.6) 下载 [`.tgz` 安装包](https://github.com/whybebabo/dsh-recent-sessions/releases/download/v0.1.6/whybebabo-dsh-recent-sessions-0.1.6.tgz)。
+
 # dsh-recent-sessions（最近会话）
 
 **把你在所有工作目录里用过的会话，拉平成一块跨目录的列表——外加一个"先记下来，回头它会自己回来找你"的地方。**
@@ -30,10 +33,10 @@ DSH 的侧栏**按工作目录分组**会话：每个目录只显示最近几条
 
 ## 安装
 
-从 npm 安装：
+下载 [`whybebabo-dsh-recent-sessions-0.1.6.tgz`](https://github.com/whybebabo/dsh-recent-sessions/releases/download/v0.1.6/whybebabo-dsh-recent-sessions-0.1.6.tgz)，无需解压。在安装包所在目录执行以下命令。
 
 ```bash
-dsh plugin --profile <你的 profile> add @whybebabo/dsh-recent-sessions
+dsh plugin --profile web add ./whybebabo-dsh-recent-sessions-0.1.6.tgz
 ```
 
 本地开发时也可以直接指向仓库目录：

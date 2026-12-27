@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **The npm account recovery appeal is pending, so new versions cannot be published to npm yet.** Download the [`.tgz` package](https://github.com/whybebabo/dsh-recent-sessions/releases/download/v0.1.6/whybebabo-dsh-recent-sessions-0.1.6.tgz) from [GitHub Release v0.1.6](https://github.com/whybebabo/dsh-recent-sessions/releases/tag/v0.1.6).
+
 # dsh-recent-sessions
 
 **Every session you have been working in, across every workspace, in one panel — plus a place to jot down a thought and have it come back to you when you reopen that conversation.**
@@ -30,10 +33,10 @@ This plugin adds a **global panel** that is not tied to any session — one flat
 
 ## Install
 
-From npm:
+Download [`whybebabo-dsh-recent-sessions-0.1.6.tgz`](https://github.com/whybebabo/dsh-recent-sessions/releases/download/v0.1.6/whybebabo-dsh-recent-sessions-0.1.6.tgz) and run the following command from its directory. Leave the archive intact.
 
 ```bash
-dsh plugin --profile <your-profile> add @whybebabo/dsh-recent-sessions
+dsh plugin --profile web add ./whybebabo-dsh-recent-sessions-0.1.6.tgz
 ```
 
 For local development, point it at the checkout instead:
